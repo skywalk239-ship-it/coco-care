@@ -264,10 +264,11 @@ async function load(){
 /* 사진 */
 async function loadPhotos(){
   const k=cur;
-  const {data:list,error}=await db.storage.from(BUCKET).list(`${CODE}/${k}`,{sortBy:{column:'name',order:'asc'}});
+  const pre=`${CODE}-${k}-`;
+  const {data:list,error}=await db.storage.from(BUCKET).list('',{limit:1000,search:pre,sortBy:{column:'name',order:'asc'}});
   if(k!==cur)return;
-  photos=error?[]:(list||[]).filter(f=>f.name&&!f.name.startsWith('.')).map(f=>{
-    const path=`${CODE}/${k}/${f.name}`;
+  photos=error?[]:(list||[]).filter(f=>f.name&&f.name.startsWith(pre)).map(f=>{
+    const path=f.name;
     return {path,url:db.storage.from(BUCKET).getPublicUrl(path).data.publicUrl};
   });
   renderPhotos();
@@ -298,13 +299,15 @@ function resize(file){return new Promise((res,rej)=>{
 })}
 $('file').onchange=async e=>{
   const files=[...e.target.files];e.target.value='';if(!files.length)return;
-  toast(`📤 ${files.length}장 올리는 중...`);let ok=0;
+  toast(`📤 ${files.length}장 올리는 중...`);let ok=0,why='';
   for(const f of files){
-    try{const b=await resize(f);
-      const {error}=await db.storage.from(BUCKET).upload(`${CODE}/${cur}/${Date.now()}-${Math.random().toString(36).slice(2,6)}.jpg`,b,{contentType:'image/jpeg'});
-      if(!error)ok++;}catch(err){}
+    let b;
+    try{b=await resize(f)}catch(err){why='사진 변환 실패 (다른 사진으로 시도)';continue}
+    const {error}=await db.storage.from(BUCKET).upload(`${CODE}-${cur}-${Date.now()}-${Math.random().toString(36).slice(2,6)}.jpg`,b,{contentType:'image/jpeg'});
+    if(error)why=error.message||String(error);else ok++;
   }
-  toast(ok?`✅ ${ok}장 업로드 완료`:'업로드 실패 😢');loadPhotos();
+  if(ok)toast(`✅ ${ok}장 업로드 완료`);else{const t=$('toast');t.style.whiteSpace='normal';toast('업로드 실패: '+why);setTimeout(()=>t.style.whiteSpace='',4000)}
+  loadPhotos();
 };
 
 window.addEventListener('resize',moveInd);
